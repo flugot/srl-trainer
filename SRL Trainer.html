@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SRL Trainer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for better UX */
+        .handout-modal {
+            transition: opacity 0.3s ease-in-out;
+        }
+        .handout-modal.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        .feedback-correct {
+            border-left: 4px solid theme('colors.emerald.500');
+            background-color: theme('colors.emerald.50');
+        }
+        .feedback-incorrect {
+            border-left: 4px solid theme('colors.red.500');
+            background-color: theme('colors.red.50');
+        }
+        /* Style for custom checkboxes */
+        .mc-option, .selection-option {
+            display: flex;
+            align-items: center;
+            padding: 0.75rem;
+            border: 1px solid #d1d5db;
+            border-radius: 0.5rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .mc-option:hover, .selection-option:hover {
+            border-color: #38bdf8; /* sky-400 */
+        }
+        .mc-option input, .selection-option input {
+            display: none;
+        }
+        .checkbox-icon {
+            flex-shrink: 0;
+            width: 1.25rem;
+            height: 1.25rem;
+            border: 2px solid #9ca3af; /* gray-400 */
+            border-radius: 0.25rem;
+            margin-right: 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+        .mc-option input:checked + .checkbox-icon,
+        .selection-option input:checked + .checkbox-icon {
+            background-color: #0ea5e9; /* sky-500 */
+            border-color: #0ea5e9; /* sky-500 */
+        }
+        .mc-option input:checked + .checkbox-icon svg,
+        .selection-option input:checked + .checkbox-icon svg {
+            display: block;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased">
+    <div id="app" class="flex flex-col min-h-screen">
+        <!-- App content will be rendered here by JavaScript -->
+    </div>
+
+    <script>
+    (function() {
+        // 1. CONSTANTS (DATA)
+        const KNOWLEDGE = {
+            phases: [
+                { id: 'vor', title: '1. Vor dem Lernen (Präaktional)', content: 'Vorbereitung der Lernaktivität. Zuerst erfolgt eine Aufgabenanalyse, bei der Lernende ihre Ziele setzen und das Vorgehen & Strategien planen. Gleichzeitig nehmen sie ihre Ressourcen wahr: vorhandenes Vorwissen, aktuelle Emotionen und die Motivation.' },
+                { id: 'waehrend', title: '2. Während des Lernens (Aktional)', content: 'Umsetzung der geplanten Strategien und fortlaufende Überwachung des Lernprozesses. Hierzu gehören die Überwachung des Lernfortschritts, der eingesetzten Strategien sowie der eigenen Motivation und Emotionen. Dies umfasst auch die Regulation von Anstrengung und Konzentration.' },
+                { id: 'nach', title: '3. Nach dem Lernen (Postaktional)', content: 'Evaluation der Lernergebnisse. Lernende vergleichen ihre Ergebnisse mit den zuvor gesetzten Zielen, bewerten ihre Leistung und die genutzten Strategien. Sie nehmen emotionale und motivationale Reaktionen wahr, reflektieren Ursachen für Erfolg oder Misserfolg und ziehen Schlussfolgerungen für die nächste Lernphase.' }
+            ],
+            competencies: {
+                vor: {
+                    title: 'Vor dem Lernen (Präaktional)',
+                    kognitiv: ['allgemeine und fachspezifische Lernstrategien kennen und gezielt aussuchen', 'Ziele für Aufgaben und Problemlösungen setzen und Umsetzungsschritte planen', 'Aufgaben- und Problemstellung sichten und verstehen', 'einschätzen, wie schwer oder leicht Aufgaben fallen werden', 'Materialien und Lernumgebung effektiv organisieren', 'vorhandenes Wissen aktivieren', 'mögliche Schwierigkeiten voraussehen und Hilfsmittel vorbereiten'],
+                    motivational: ['Interessen und Bedürfnisse wahrnehmen und formulieren', 'Herausforderungen annehmen und konstruktiv damit umgehen', 'eigene Meinungen und Überzeugungen bewusst machen und mitteilen', 'an die eigene Lernfähigkeit glauben und Selbstwirksamkeit aufbauen'],
+                    emotional: ['eigene Gefühle wahrnehmen und situationsangemessen ausdrücken', 'auf ihre Stärken zurückgreifen und diese gezielt einsetzen', 'Freude und Neugier am Lernstart aktivieren', 'Ängste oder Sorgen vor Lernanforderungen wahrnehmen']
+                },
+                waehrend: {
+                    title: 'Während des Lernens (Aktional)',
+                    kognitiv: ['Lern- und Arbeitsprozesse durchführen und dokumentieren', 'Wissenserwerb und Strategien laufend überwachen und kontrollieren', 'externe Hilfsmittel und Unterstützung sinnvoll und gezielt nutzen'],
+                    motivational: ['sich auf eine Aufgabe konzentrieren und diszipliniert daran arbeiten', 'Strategien einsetzen, um Aufgaben trotz Widerständen zu Ende zu führen', 'Prokrastination erkennen und überwinden'],
+                    emotional: ['Stress und negative Emotionen erkennen und damit umgehen', 'Frustration und Rückschläge aushalten und konstruktiv nutzen', 'mit Freude und Aufregung umgehen']
+                },
+                nach: {
+                    title: 'Nach dem Lernen (Postaktional)',
+                    kognitiv: ['Fehler analysieren und über alternative Lösungen nachdenken', 'auf Lernwege zurückschauen, diese beschreiben und beurteilen', 'Lern- und Arbeitsprozesse (Strategien) auf ihre Wirksamkeit hin reflektieren', 'Stärken und Schwächen ihres Lernverhaltens einschätzen', 'eigene Einschätzungen mit Fremdeinschätzungen vergleichen und Schlüsse ziehen', 'aus Erfahrungen Folgerungen für zukünftige Lernprozesse ziehen'],
+                    motivational: ['Selbstvertrauen und Selbstwirksamkeit aus (Teil-)Erfolgen stärken', 'positive Erwartungen für zukünftige Lernprozesse aufbauen'],
+                    emotional: ['Kritik annehmen und die eigene Position hinterfragen', 'mit Freude, Ärger oder Enttäuschung konstruktiv umgehen', 'Mitgefühl mit sich selbst bei Fehlern entwickeln', 'Zufriedenheit und Dankbarkeit über Lernerfahrungen empfinden']
+                }
+            },
+            foerderung: {
+                explizit: { title: 'Explizite Förderung', content: 'Die Lehrperson macht die Kompetenz sichtbar, benennt sie und erläutert deren Nutzen.', details: 'Methoden: Explizite Aufforderung (Relevanz wird erklärt), Lautes Denken (Denk- und Lösungsprozesse verbalisieren), 4W-Regel (was, wann, wie, warum), Sprache des Lernens (Austausch über Lernerfahrungen, z.B. Lerntagebuch).' },
+                implizit: { title: 'Implizite Förderung', content: 'Die Lehrperson hebt die Kompetenz nicht ausdrücklich hervor, sondern vermittelt sie beiläufig oder modellhaft.', details: 'Methoden: Implizite Demonstration (z.B. Nutzung einer Stellentafel ohne sie als Strategie zu benennen), Implizite Aufforderung (z.B. Erinnerung: "Habt ihr schon überprüft, ob...?").' },
+                indirekt: { title: 'Indirekte Förderung', content: 'Die Kompetenz wird durch die Gestaltung der Lernumgebung und von Aufgaben herausgefordert.', details: 'Methoden: Verantwortung abgeben (bei Inhalten, Vorgehen, Sozialformen etc.), Lernziele und Kompetenzraster sichtbar machen, Vielfalt an Hilfestellungen anbieten, Klarheit & Transparenz in Zielen und Aufgaben schaffen.' }
+            }
+        };
+
+        const KNOWLEDGE_QUESTIONS_POOL = [
+            { id: 101, type: 'begriffs-mc', stem: 'Welche der folgenden Kompetenzen sind dem Bereich "kognitiv" in der Phase "Vor dem Lernen" zuzuordnen?', options: ['Ziele für Aufgaben setzen und Umsetzungsschritte planen', 'Auf Lernwege zurückschauen und diese beurteilen', 'Vorhandenes Wissen aktivieren', 'Sich auf eine Aufgabe konzentrieren und diszipliniert arbeiten', 'Mögliche Schwierigkeiten voraussehen und Hilfsmittel vorbereiten'], answer: ['Ziele für Aufgaben setzen und Umsetzungsschritte planen', 'Vorhandenes Wissen aktivieren', 'Mögliche Schwierigkeiten voraussehen und Hilfsmittel vorbereiten'] },
+            { id: 102, type: 'begriffs-kurzantwort', stem: 'Was ist der zentrale Unterschied zwischen impliziter und expliziter Förderung von SRL-Kompetenzen?', exampleSolution: 'Bei der expliziten Förderung wird die zu lernende Kompetenz oder Strategie von der Lehrperson bewusst sichtbar gemacht, benannt und deren Nutzen erklärt. Die Förderung ist also direkt und transparent. Bei der impliziten Förderung hingegen wird die Kompetenz beiläufig und modellhaft vermittelt, ohne sie ausdrücklich zu thematisieren. Sie wird "vorgelebt" oder durch gezielte, aber unauffällige Impulse angeregt.' },
+            { id: 103, type: 'begriffs-mc', stem: 'Welche der folgenden Methoden gehören zur "Expliziten Förderung"?', options: ['Lautes Denken', 'Verantwortung abgeben', 'Implizite Demonstration', '4W-Regel', 'Lernziele sichtbar machen'], answer: ['Lautes Denken', '4W-Regel'] },
+            { id: 104, type: 'begriffs-mc', stem: 'Die Fähigkeit, "Frustration und Rückschläge auszuhalten und konstruktiv zu nutzen", ist eine Kompetenz, die ...', options: ['...dem motivationalen Bereich der aktionalen Phase zugeordnet ist.', '...primär der postaktionalen Phase angehört, da sie eine Reflexion erfordert.', '...dem emotionalen Bereich der aktionalen Phase zugeordnet ist.', '...eine kognitive Strategie zur Überwachung des Lernprozesses darstellt.', '...vor allem in der präaktionalen Phase zur Antizipation von Problemen dient.'], answer: ['...dem emotionalen Bereich der aktionalen Phase zugeordnet ist.'] },
+            { id: 105, type: 'begriffs-mc', stem: 'Welche Aussagen zur "Indirekten Förderung" sind korrekt?', options: ['Sie zielt darauf ab, Kompetenzen durch "Vorleben" beiläufig zu vermitteln.', 'Die Lehrperson macht Lernziele und Kompetenzraster sichtbar.', 'Sie umfasst Methoden wie die 4W-Regel.', 'Eine Vielfalt an Hilfestellungen anzubieten ist ein Kernelement.', 'Sie ist identisch mit der impliziten Förderung.'], answer: ['Die Lehrperson macht Lernziele und Kompetenzraster sichtbar.', 'Eine Vielfalt an Hilfestellungen anzubieten ist ein Kernelement.'] },
+            { id: 106, type: 'begriffs-mc', stem: 'Welche der folgenden Kompetenzen gehören zum emotionalen Bereich in der Phase "Nach dem Lernen"?', options: ['Fehler analysieren und über alternative Lösungen nachdenken.', 'Selbstvertrauen aus Erfolgen stärken.', 'Mitgefühl mit sich selbst bei Fehlern entwickeln.', 'Positive Erwartungen für zukünftige Lernprozesse aufbauen.', 'Zufriedenheit und Dankbarkeit über Lernerfahrungen empfinden.'], answer: ['Mitgefühl mit sich selbst bei Fehlern entwickeln.', 'Zufriedenheit und Dankbarkeit über Lernerfahrungen empfinden.'] },
+            { id: 107, type: 'begriffs-mc', stem: 'Ein Schüler plant seine Lernschritte für ein Projekt und schätzt den Zeitaufwand. In welcher Phase des SRL-Zyklus befindet er sich hauptsächlich und welche Kompetenzdomäne nutzt er primär?', options: ['Während des Lernens, motivational', 'Vor dem Lernen, kognitiv', 'Nach dem Lernen, emotional', 'Vor dem Lernen, emotional', 'Während des Lernens, kognitiv'], answer: ['Vor dem Lernen, kognitiv'] },
+            { id: 108, type: 'begriffs-mc', stem: 'Was sind zentrale Aspekte der Phase "Nach dem Lernen" (Postaktional)?', options: ['Das Aktivieren von Vorwissen für die nächste Aufgabe.', 'Die fortlaufende Überwachung der eingesetzten Strategien.', 'Das Vergleichen der Ergebnisse mit den gesetzten Zielen.', 'Das Ziehen von Schlussfolgerungen für zukünftige Lernprozesse.', 'Das Anpassen der Lernumgebung für die aktuelle Aufgabe.'], answer: ['Das Vergleichen der Ergebnisse mit den gesetzten Zielen.', 'Das Ziehen von Schlussfolgerungen für zukünftige Lernprozesse.'] },
+            { id: 109, type: 'begriffs-mc', stem: 'Die Fähigkeit, "Herausforderungen anzunehmen und konstruktiv damit umzugehen", gehört zu welcher Kompetenzdomäne?', options: ['Emotional, während des Lernens', 'Kognitiv, vor dem Lernen', 'Motivational, vor dem Lernen', 'Kognitiv, nach dem Lernen', 'Emotional, nach dem Lernen'], answer: ['Motivational, vor dem Lernen'] },
+            { id: 110, type: 'begriffs-kurzantwort', stem: 'Beschreibe mit eigenen Worten das Hauptziel der Phase "Während des Lernens" (Aktional).', exampleSolution: 'Das Hauptziel ist die aktive Durchführung und Steuerung des Lernprozesses. Es geht darum, die geplanten Strategien anzuwenden und gleichzeitig den eigenen Fortschritt, die Motivation und die Emotionen kontinuierlich zu überwachen (Monitoring). Bei Bedarf müssen Anpassungen vorgenommen werden, z.B. durch mehr Anstrengung oder eine andere Strategie, um auf Kurs zu bleiben und die gesetzten Ziele zu erreichen.' }
+        ];
+
+        const APPLICATION_QUESTIONS_POOL = [
+            { id: 201, phase: 'vor', type: 'anwendungs-aufgabe', stem: 'Ein Schüler sagt vor einer Prüfung: "Ich kann das sowieso nicht." Welche zwei Kompetenzen aus dem **motivationalen** Bereich der **präaktionalen Phase** sind hier besonders relevant, und wie könntest du diese **explizit** fördern?' },
+            { id: 202, phase: 'vor', type: 'anwendungs-aufgabe', stem: 'Du planst eine Projektwoche. Wie gestaltest du die Aufgabenstellung (**indirekte Förderung**), damit die Schüler die **kognitive** Kompetenz "Ziele setzen und Umsetzungsschritte planen" gezielt anwenden müssen?' },
+            { id: 203, phase: 'vor', type: 'anwendungs-aufgabe', stem: 'Einige Schüler haben Angst vor dem Mathematik-Unterricht. Beschreibe eine konkrete Massnahme, um die **emotionale** Kompetenz "Ängste oder Sorgen vor Lernanforderungen wahrnehmen" zu Beginn einer Stunde aufzugreifen.' },
+            { id: 204, phase: 'waehrend', type: 'anwendungs-aufgabe', stem: 'Stell dir vor, du führst eine neue, mehrteilige Aufgabe im Unterricht ein. Beschreibe, wie du die Methode des "lauten Denkens" (**explizite Förderung**) nutzen würdest, um den Schülern zu zeigen, wie man den "Lernprozess überwacht".' },
+            { id: 205, phase: 'waehrend', type: 'anwendungs-aufgabe', stem: 'Während einer Stillarbeitsphase bemerkst du, dass eine Schülerin ständig auf ihr Handy schaut. Welche **motivationale** Kompetenz der **aktionalen Phase** ist hier herausgefordert? Gib ein Beispiel für eine **implizite** Aufforderung zur Förderung dieser Kompetenz.' },
+            { id: 206, phase: 'waehrend', type: 'anwendungs-aufgabe', stem: 'Ein Schüler ist bei einer komplexen Aufgabe blockiert und sichtlich frustriert. Wie kannst du ihn dabei unterstützen, die **emotionale** Kompetenz "Frustration aushalten und konstruktiv nutzen" zu entwickeln, ohne ihm die Lösung vorzugeben?' },
+            { id: 207, phase: 'nach', type: 'anwendungs-aufgabe', stem: 'Du möchtest die Kompetenz "Fehler analysieren und über alternative Lösungen nachdenken" fördern. Formuliere eine Aufgabe (**indirekte Förderung**), die Schüler dazu anregt, diese Kompetenz nach einer Klassenarbeit anzuwenden.' },
+            { id: 208, phase: 'nach', type: 'anwendungs-aufgabe', stem: 'Nach einer Gruppenpräsentation sollen die Schüler Feedback geben. Wie gestaltest du den Prozess, damit sie auch die **emotionale** Kompetenz "Kritik annehmen und die eigene Position hinterfragen" üben?' },
+            { id: 209, phase: 'nach', type: 'anwendungs-aufgabe', stem: 'Am Ende einer Unterrichtseinheit fragst du: "Was nehmt ihr für das nächste Mal mit?". Ein Schüler antwortet: "Nichts." Wie reagierst du, um die **kognitive** Kompetenz "aus Erfahrungen Folgerungen für zukünftige Lernprozesse ziehen" **explizit** zu fördern?' },
+            { id: 210, phase: 'nach', type: 'anwendungs-aufgabe', stem: 'Ein Schüler hat eine sehr gute Note geschrieben, sagt aber: "Das war nur Glück." Welche **motivationale** Kompetenz der **postaktionalen Phase** fehlt ihm? Beschreibe, wie du ihn durch ein Gespräch (**implizite Förderung**) darin bestärken kannst.' }
+        ];
+
+        // 2. STATE
+        let state = {
+            appMode: 'menu', // 'menu', 'quiz', 'application_selection'
+            currentQuestionIndex: 0,
+            quizItems: [],
+            userAnswers: {}, // { itemId: { answer, submitted, isCorrect } }
+            handoutModalOpen: false,
+            activeHandoutTab: 'modell',
+            lastQuizType: null, // 'knowledge' or 'application'
+        };
+
+        // 3. DOM SELECTORS
+        const appContainer = document.getElementById('app');
+
+        // 4. CORE LOGIC
+        function init() {
+            render();
+        }
+        
+        function startKnowledgeQuiz() {
+            const mcPool = shuffleArray(KNOWLEDGE_QUESTIONS_POOL.filter(q => q.type === 'begriffs-mc'));
+            const openTextPool = shuffleArray(KNOWLEDGE_QUESTIONS_POOL.filter(q => q.type === 'begriffs-kurzantwort'));
+
+            const selectedMC = mcPool.slice(0, 8);
+            const selectedOpenText = openTextPool.slice(0, 2);
+
+            state = {
+                ...state,
+                appMode: 'quiz',
+                currentQuestionIndex: 0,
+                quizItems: shuffleArray([...selectedMC, ...selectedOpenText]),
+                userAnswers: {},
+                lastQuizType: 'knowledge'
+            };
+            render();
+        }
+
+        function showApplicationSelection() {
+            state.appMode = 'application_selection';
+            render();
+        }
+
+        function startSelectedApplicationQuiz(selectedIds) {
+            const selectedQuestions = APPLICATION_QUESTIONS_POOL.filter(q => selectedIds.includes(q.id.toString()));
+            if (selectedQuestions.length === 0) return;
+
+            state = {
+                ...state,
+                appMode: 'quiz',
+                currentQuestionIndex: 0,
+                quizItems: selectedQuestions,
+                userAnswers: {},
+                lastQuizType: 'application'
+            };
+            render();
+        }
+        
+        function backToMenu() {
+            state.appMode = 'menu';
+            render();
+        }
+
+        function render() {
+            if (state.appMode === 'menu') {
+                renderMainMenu();
+            } else if (state.appMode === 'application_selection') {
+                renderApplicationSelection();
+            } else if (state.appMode === 'quiz') {
+                renderQuiz();
+            }
+        }
+        
+        function handleAnswer(itemId, answer, isSubmission = true) {
+            const item = state.quizItems.find(i => i.id === itemId);
+            const userAnswer = state.userAnswers[itemId] || {};
+
+            if (userAnswer.submitted && isSubmission) return;
+
+            userAnswer.answer = answer;
+
+            if (isSubmission) {
+              userAnswer.submitted = true;
+              if (item.type === 'begriffs-mc') {
+                  const correctAnswers = new Set(item.answer);
+                  const selectedAnswers = new Set(answer);
+                  userAnswer.isCorrect = correctAnswers.size === selectedAnswers.size && [...correctAnswers].every(val => selectedAnswers.has(val));
+              }
+            }
+            
+            state.userAnswers[itemId] = userAnswer;
+            
+            if (isSubmission) {
+              renderQuiz();
+            }
+        }
+        
+        function nextQuestion() {
+            if (state.currentQuestionIndex < state.quizItems.length - 1) {
+                state.currentQuestionIndex++;
+                renderQuiz();
+            } else {
+                finishQuiz();
+            }
+        }
+
+        function prevQuestion() {
+            if (state.currentQuestionIndex > 0) {
+                state.currentQuestionIndex--;
+                renderQuiz();
+            }
+        }
+
+        function finishQuiz() {
+            state.appMode = 'menu';
+            render();
+        }
+        
+        function openHandout(tab = 'modell') {
+            state.handoutModalOpen = true;
+            state.activeHandoutTab = tab;
+            render(); // Re-render current view with modal
+        }
+        function closeHandout() {
+            state.handoutModalOpen = false;
+            render();
+        }
+        
+        // 5. RENDERING FUNCTIONS
+        function renderMainMenu() {
+             appContainer.innerHTML = `
+                <div class="flex flex-col items-center justify-center min-h-screen bg-slate-100 p-4">
+                    <div class="w-full max-w-3xl text-center bg-white p-8 rounded-xl shadow-lg">
+                        <h1 class="text-4xl font-bold text-sky-700 mb-4">SRL Trainer</h1>
+                        <p class="text-slate-600 mb-8">Ein interaktives Tool zum Vertiefen der Inhalte zum Selbstregulierten Lernen. Teste dein Wissen, reflektiere den Transfer in die Praxis oder stöbere im Handout.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <button id="start-knowledge-quiz-btn" class="bg-sky-600 text-white font-bold py-4 px-6 rounded-lg hover:bg-sky-700 transition-colors text-lg">
+                                Wissensfragen starten
+                            </button>
+                            <button id="start-application-quiz-btn" class="bg-emerald-600 text-white font-bold py-4 px-6 rounded-lg hover:bg-emerald-700 transition-colors text-lg">
+                                Anwendungsfragen starten
+                            </button>
+                             <button id="goto-handout-btn" class="bg-slate-200 text-slate-800 font-bold py-4 px-6 rounded-lg hover:bg-slate-300 transition-colors text-lg">
+                                Handout
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                ${renderHandoutModal()}
+             `;
+             document.getElementById('start-knowledge-quiz-btn').addEventListener('click', startKnowledgeQuiz);
+             document.getElementById('start-application-quiz-btn').addEventListener('click', showApplicationSelection);
+             document.getElementById('goto-handout-btn').addEventListener('click', () => openHandout());
+             attachHandoutListeners();
+        }
+        
+        function renderApplicationSelection() {
+            const questionsByPhase = APPLICATION_QUESTIONS_POOL.reduce((acc, q) => {
+                const phaseData = KNOWLEDGE.phases.find(p => p.id === q.phase);
+                const phaseTitle = phaseData ? phaseData.title.split('(')[0].trim() : 'Allgemein';
+                if (!acc[phaseTitle]) acc[phaseTitle] = [];
+                acc[phaseTitle].push(q);
+                return acc;
+            }, {});
+
+            appContainer.innerHTML = `
+                <div class="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto">
+                    <div class="bg-white p-6 rounded-lg shadow-lg">
+                        <h1 class="text-3xl font-bold text-sky-800 mb-2">Anwendungsfragen auswählen</h1>
+                        <p class="text-slate-600 mb-6">Wähle die Fragen aus, die du bearbeiten möchtest.</p>
+                        
+                        <div id="application-questions-list" class="space-y-6">
+                            ${Object.entries(questionsByPhase).map(([phaseTitle, questions]) => `
+                                <div>
+                                    <h3 class="text-xl font-semibold text-emerald-700 border-b-2 border-emerald-200 pb-2 mb-3">${phaseTitle}</h3>
+                                    <div class="space-y-3">
+                                    ${questions.map(q => `
+                                        <label class="selection-option">
+                                            <input type="checkbox" name="app-question" value="${q.id}">
+                                            <span class="checkbox-icon">
+                                                <svg class="w-4 h-4 text-white hidden" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" /></svg>
+                                            </span>
+                                            <span class="text-slate-700">${q.stem.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}</span>
+                                        </label>
+                                    `).join('')}
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+
+                        <div class="mt-8 flex justify-between items-center">
+                            <button id="back-to-menu-btn" class="px-6 py-2 bg-white border border-slate-300 rounded-md hover:bg-slate-50">
+                                Zurück zum Menü
+                            </button>
+                            <button id="start-selected-btn" class="px-6 py-2 bg-emerald-600 text-white font-bold rounded-md hover:bg-emerald-700">
+                                Auswahl starten
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.getElementById('back-to-menu-btn').addEventListener('click', backToMenu);
+            document.getElementById('start-selected-btn').addEventListener('click', () => {
+                const selectedIds = Array.from(document.querySelectorAll('input[name="app-question"]:checked')).map(cb => cb.value);
+                startSelectedApplicationQuiz(selectedIds);
+            });
+        }
+
+        function renderQuiz() {
+            const currentItem = state.quizItems[state.currentQuestionIndex];
+            appContainer.innerHTML = `
+                <div class="flex flex-col h-screen">
+                    <main class="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+                        ${renderHeader()}
+                        <div class="bg-white rounded-lg shadow-md p-6 mt-4 max-w-4xl mx-auto">
+                            ${renderQuestion(currentItem)}
+                            ${renderHelpSection()}
+                        </div>
+                        ${renderNavigation()}
+                    </main>
+                </div>
+                ${renderHandoutModal()}
+            `;
+            attachEventListeners();
+        }
+
+        function renderHeader() {
+            const progress = ((state.currentQuestionIndex + 1) / state.quizItems.length) * 100;
+            const title = state.lastQuizType === 'knowledge' ? 'Wissensfragen' : 'Anwendungsfragen';
+            return `
+                <header class="max-w-4xl mx-auto">
+                    <h1 class="text-2xl font-bold text-sky-800 text-center">${title}</h1>
+                    <p class="text-slate-500 text-center">Frage ${state.currentQuestionIndex + 1} von ${state.quizItems.length}</p>
+                </header>
+                <div class="w-full bg-slate-200 rounded-full h-2.5 mt-4 max-w-4xl mx-auto">
+                    <div class="bg-sky-500 h-2.5 rounded-full" style="width: ${progress}%"></div>
+                </div>
+            `;
+        }
+
+        function renderQuestion(item) {
+            const userAnswerData = state.userAnswers[item.id] || {};
+            let feedbackHTML = '';
+            if (userAnswerData.submitted) {
+                if (item.type === 'begriffs-mc') {
+                    const isCorrect = userAnswerData.isCorrect;
+                    feedbackHTML = `
+                        <div class="mt-4 p-4 rounded-md ${isCorrect ? 'feedback-correct' : 'feedback-incorrect'}">
+                            <p class="font-bold">${isCorrect ? 'Korrekt!' : 'Deine Auswahl ist nicht ganz korrekt.'}</p>
+                            <p class="text-sm">Die richtige(n) Antwort(en) ist/sind hervorgehoben.</p>
+                        </div>
+                    `;
+                } else if (item.type === 'begriffs-kurzantwort') {
+                    feedbackHTML = `
+                        <div class="mt-6 p-4 rounded-md bg-sky-50 border-l-4 border-sky-500">
+                            <h3 class="font-bold text-sky-800">Mögliche Lösung zum Vergleichen:</h3>
+                            <p class="mt-2 text-slate-700">${item.exampleSolution}</p>
+                        </div>
+                    `;
+                } else if (item.type === 'anwendungs-aufgabe') {
+                     feedbackHTML = `
+                        <div class="mt-6 p-4 rounded-md bg-sky-50 border-l-4 border-sky-500">
+                            <h3 class="font-bold text-sky-800">Vielen Dank für deine Überlegungen.</h3>
+                        </div>
+                    `;
+                }
+            }
+
+            let questionHTML = '';
+            switch (item.type) {
+                case 'begriffs-mc':
+                    questionHTML = renderMC(item, userAnswerData);
+                    break;
+                case 'begriffs-kurzantwort':
+                case 'anwendungs-aufgabe':
+                    questionHTML = renderOpenText(item, userAnswerData);
+                    break;
+            }
+            return `<h2 class="text-lg font-semibold text-slate-700 mb-4">${item.stem.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}</h2>${questionHTML}${feedbackHTML}`;
+        }
+        
+        function renderMC(item, userAnswerData) {
+            const isSubmitted = userAnswerData.submitted;
+            return `
+                <p class="text-sm text-slate-500 mb-3">(Mehrere Antworten können richtig sein)</p>
+                <div class="space-y-3" id="mc-options">
+                    ${item.options.map(option => {
+                        const isSelected = userAnswerData.answer?.includes(option);
+                        const isCorrect = item.answer.includes(option);
+                        let optionClass = 'border-slate-300 hover:border-sky-400';
+                        if (isSubmitted) {
+                            if (isCorrect) optionClass = 'border-emerald-500 bg-emerald-50';
+                            else if (isSelected) optionClass = 'border-red-500 bg-red-50';
+                        }
+
+                        return `
+                            <label class="mc-option ${optionClass}">
+                                <input type="checkbox" name="mc-option" value="${option}" ${isSubmitted ? 'disabled' : ''} ${isSelected ? 'checked' : ''}>
+                                <span class="checkbox-icon">
+                                    <svg class="w-4 h-4 text-white hidden" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" /></svg>
+                                </span>
+                                <span>${option}</span>
+                            </label>
+                        `;
+                    }).join('')}
+                </div>
+                <button 
+                    id="submit-mc-answer" 
+                    class="mt-6 px-5 py-2 bg-sky-600 text-white rounded-md hover:bg-sky-700 disabled:bg-slate-400"
+                    ${isSubmitted ? 'disabled' : ''}
+                >
+                    Antwort prüfen
+                </button>
+            `;
+        }
+
+        function renderOpenText(item, userAnswerData) {
+            const isSubmitted = userAnswerData.submitted;
+            return `
+                <div>
+                    <textarea 
+                        id="open-text-input"
+                        class="w-full p-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-sky-500 focus:border-sky-500" 
+                        rows="${item.type === 'anwendungs-aufgabe' ? 5 : 3}" 
+                        placeholder="Deine Antwort..."
+                        ${isSubmitted ? 'disabled' : ''}
+                    >${userAnswerData.answer || ''}</textarea>
+                    <button 
+                        id="submit-open-text" 
+                        class="mt-4 px-4 py-2 bg-sky-600 text-white rounded-md hover:bg-sky-700 disabled:bg-slate-400"
+                        ${isSubmitted ? 'disabled' : ''}
+                    >
+                        Antwort absenden
+                    </button>
+                </div>
+            `;
+        }
+        
+        function renderNavigation() {
+            const isLastQuestion = state.currentQuestionIndex === state.quizItems.length - 1;
+            return `
+                <div class="mt-8 flex justify-between items-center max-w-4xl mx-auto">
+                    <button id="prev-btn" class="px-6 py-2 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-50" ${state.currentQuestionIndex === 0 ? 'disabled' : ''}>
+                        Zurück
+                    </button>
+                    <button id="next-btn" class="px-6 py-2 bg-sky-600 text-white rounded-md hover:bg-sky-700">
+                        ${isLastQuestion ? 'Abschliessen' : 'Nächste Frage'}
+                    </button>
+                </div>
+            `;
+        }
+
+        function renderHelpSection() {
+            return `
+                <div class="mt-8 pt-6 border-t border-slate-200">
+                    <h3 class="text-center text-slate-600 font-semibold mb-3">Brauchst du Hilfe?</h3>
+                    <div class="flex justify-center gap-2 sm:gap-4">
+                         <button data-tab="modell" class="handout-open-btn flex-1 sm:flex-none text-sm px-3 py-2 bg-slate-200 text-slate-700 rounded-md hover:bg-slate-300">Zum SRL Modell</button>
+                         <button data-tab="kompetenzen" class="handout-open-btn flex-1 sm:flex-none text-sm px-3 py-2 bg-slate-200 text-slate-700 rounded-md hover:bg-slate-300">Zu den Kompetenzen</button>
+                         <button data-tab="foerderung" class="handout-open-btn flex-1 sm:flex-none text-sm px-3 py-2 bg-slate-200 text-slate-700 rounded-md hover:bg-slate-300">Zur Förderung</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderHandoutModal() {
+            if (!state.handoutModalOpen) return '<div id="handout-modal" class="handout-modal fixed inset-0 bg-black bg-opacity-50 z-50 hidden"></div>';
+
+            const renderCompetencies = (phaseKey) => {
+                const phase = KNOWLEDGE.competencies[phaseKey];
+                return `
+                    <div class="mb-4">
+                        <h4 class="font-semibold text-lg">${phase.title}</h4>
+                        <div class="mt-2 pl-4">
+                            <h5 class="font-medium text-slate-800">Kognitiv:</h5>
+                            <ul class="list-disc list-inside text-slate-600">${phase.kognitiv.map(c => `<li>${c}</li>`).join('')}</ul>
+                        </div>
+                        <div class="mt-2 pl-4">
+                            <h5 class="font-medium text-slate-800">Motivational:</h5>
+                            <ul class="list-disc list-inside text-slate-600">${phase.motivational.map(c => `<li>${c}</li>`).join('')}</ul>
+                        </div>
+                        <div class="mt-2 pl-4">
+                            <h5 class="font-medium text-slate-800">Emotional:</h5>
+                            <ul class="list-disc list-inside text-slate-600">${phase.emotional.map(c => `<li>${c}</li>`).join('')}</ul>
+                        </div>
+                    </div>
+                `;
+            };
+
+            return `
+                <div id="handout-modal" class="handout-modal fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+                    <div class="bg-white rounded-lg shadow-2xl w-full max-w-4xl h-full max-h-[90vh] flex flex-col">
+                        <header class="p-4 border-b flex justify-between items-center">
+                            <h2 class="text-2xl font-bold text-sky-800">Handout</h2>
+                            <button id="close-handout-btn" class="p-2 rounded-full hover:bg-slate-100" aria-label="Handout schliessen">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                            </button>
+                        </header>
+                        <div class="p-6 overflow-y-auto">
+                            <details ${state.activeHandoutTab === 'modell' ? 'open' : ''} class="mb-4">
+                                <summary class="font-bold text-xl cursor-pointer py-2">Das SRL Modell (Phasen)</summary>
+                                <div class="pt-4 px-2 space-y-4">
+                                    <div class="flex flex-col md:flex-row justify-center items-center gap-2 text-center relative">
+                                        <div class="p-4 bg-sky-100 rounded-lg shadow w-full md:w-1/3">
+                                            <h5 class="font-bold text-sky-800">1. Präaktional</h5>
+                                            <p class="text-sm text-sky-700">Planen & Ziele setzen</p>
+                                        </div>
+                                        <svg class="w-8 h-8 text-slate-400 transform md:-rotate-0 rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                                        <div class="p-4 bg-emerald-100 rounded-lg shadow w-full md:w-1/3">
+                                            <h5 class="font-bold text-emerald-800">2. Aktional</h5>
+                                            <p class="text-sm text-emerald-700">Umsetzen & Überwachen</p>
+                                        </div>
+                                        <svg class="w-8 h-8 text-slate-400 transform md:-rotate-0 rotate-90" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3" /></svg>
+                                        <div class="p-4 bg-amber-100 rounded-lg shadow w-full md:w-1/3">
+                                            <h5 class="font-bold text-amber-800">3. Postaktional</h5>
+                                            <p class="text-sm text-amber-700">Reflektieren & Anpassen</p>
+                                        </div>
+                                        <div class="w-full h-8 mt-2 absolute -bottom-8 hidden md:block">
+                                           <svg class="w-full h-8 text-slate-400" fill="none" viewBox="0 0 100 8" preserveAspectRatio="none"><path d="M99 4 H80 C70 4, 70 8, 60 8 H40 C30 8, 30 4, 20 4 H1" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/><path d="M5 8 L1 4 L5 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(0, 2)"/></svg>
+                                        </div>
+                                    </div>
+                                    <div class="pt-8 md:pt-12">
+                                     ${KNOWLEDGE.phases.map(p => `<div><p><strong>${p.title}:</strong> ${p.content}</p></div>`).join('')}
+                                    </div>
+                                </div>
+                            </details>
+                             <details ${state.activeHandoutTab === 'kompetenzen' ? 'open' : ''} class="mb-4">
+                                <summary class="font-bold text-xl cursor-pointer py-2">Kompetenzen im Detail</summary>
+                                <div class="pt-2 pl-4 space-y-4">
+                                    ${renderCompetencies('vor')}
+                                    ${renderCompetencies('waehrend')}
+                                    ${renderCompetencies('nach')}
+                                </div>
+                            </details>
+                             <details ${state.activeHandoutTab === 'foerderung' ? 'open' : ''} class="mb-4">
+                                <summary class="font-bold text-xl cursor-pointer py-2">Fördermöglichkeiten</summary>
+                                <div class="pt-4 px-2 space-y-4">
+                                    <div class="flex flex-col items-center my-4 space-y-0 text-center text-slate-800 font-medium">
+                                        <div class="bg-rose-200 p-3 rounded-t-md shadow-md w-full max-w-xs">
+                                            <h5 class="font-bold">Explizite Förderung</h5>
+                                            <p class="text-sm font-normal">Sichtbar machen, benennen</p>
+                                        </div>
+                                        <div class="bg-orange-200 p-3 shadow-md w-full max-w-sm">
+                                            <h5 class="font-bold">Implizite Förderung</h5>
+                                            <p class="text-sm font-normal">Beiläufig vermitteln, vormachen</p>
+                                        </div>
+                                        <div class="bg-teal-200 p-3 rounded-b-md shadow-md w-full max-w-md">
+                                            <h5 class="font-bold">Indirekte Förderung</h5>
+                                            <p class="text-sm font-normal">Lernumgebung gestalten</p>
+                                        </div>
+                                    </div>
+                                    ${Object.values(KNOWLEDGE.foerderung).map(f => `<div><h4 class="font-semibold text-lg">${f.title}</h4><p class="text-slate-600 mb-1">${f.content}</p><p class="text-sm text-slate-500">${f.details}</p></div>`).join('')}
+                                </div>
+                            </details>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 6. UTILITY FUNCTIONS
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // 7. EVENT LISTENERS
+        function attachHandoutListeners() {
+            document.querySelectorAll('.handout-open-btn').forEach(btn => btn.addEventListener('click', (e) => openHandout(e.currentTarget.dataset.tab)));
+            document.getElementById('close-handout-btn')?.addEventListener('click', closeHandout);
+            document.getElementById('handout-modal')?.addEventListener('click', (e) => {
+                if (e.target.id === 'handout-modal') closeHandout();
+            });
+        }
+
+        function attachEventListeners() {
+            // Navigation
+            document.getElementById('prev-btn')?.addEventListener('click', prevQuestion);
+            document.getElementById('next-btn')?.addEventListener('click', nextQuestion);
+
+            // Handout Listeners
+            attachHandoutListeners();
+
+            // Question Interactions
+            const currentItem = state.quizItems[state.currentQuestionIndex];
+            switch (currentItem.type) {
+                case 'begriffs-mc':
+                    document.getElementById('submit-mc-answer')?.addEventListener('click', () => {
+                        const selectedOptions = Array.from(document.querySelectorAll('#mc-options input:checked')).map(cb => cb.value);
+                        handleAnswer(currentItem.id, selectedOptions);
+                    });
+                    break;
+                case 'begriffs-kurzantwort':
+                case 'anwendungs-aufgabe':
+                    const textarea = document.getElementById('open-text-input');
+                    textarea?.addEventListener('input', () => {
+                        handleAnswer(currentItem.id, textarea.value, false); // false indicates not a final submission
+                    });
+                    document.getElementById('submit-open-text')?.addEventListener('click', () => {
+                        handleAnswer(currentItem.id, textarea.value, true); // true indicates final submission
+                    });
+                    break;
+            }
+        }
+        
+        // 8. INITIALIZATION
+        document.addEventListener('DOMContentLoaded', init);
+    })();
+    </script>
+</body>
+</html>
